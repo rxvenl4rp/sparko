@@ -42,6 +42,7 @@ match what `manifest.json` expects. File contents are byte-for-byte identical.
 
 - The Gemini API key is sent as a `?key=` URL parameter, so it can appear in logs.
   A request header is safer.
-- `manifest.json` `name` is "RV Maths" rather than "Maths AI".
+- `manifest.json` `name` was a third party's personal name; it has been redacted
+  to "RV Maths" in this backup (and removed from the repository's history).
 - The service worker falls back to `gemini-2.0-flash`; the options page defaults to
   `gemini-2.5-flash`.
