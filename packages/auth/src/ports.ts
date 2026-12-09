@@ -98,25 +98,47 @@ export interface AuthStore {
   // --- OAuth identities (Stage 3) ---
   findUserByIdentity(provider: OAuthProviderKind, subject: string): Promise<UserRecord | null>;
   /** Link an identity to a user. Returns created=false if (provider,subject) already
-   *  existed (safe under concurrent duplicate creation via a unique constraint). */
+   *  existed; ownerId is who currently owns it (so the caller can tell an idempotent
+   *  re-link of the same account from a conflict with a different account). */
   linkIdentity(input: {
     userId: string;
     provider: OAuthProviderKind;
     subject: string;
     emailAtLink: string | null;
-  }): Promise<{ created: boolean }>;
+  }): Promise<{ created: boolean; ownerId: string | null }>;
+  /** Atomically create a new OAuth-only user AND claim the identity, in one
+   *  transaction. Throws { code: "identity_conflict" } (rolling back the user) if
+   *  the identity already belongs to anyone, so no orphan account is left behind. */
+  createUserWithIdentity(
+    user: NewUser,
+    identity: { provider: OAuthProviderKind; subject: string; emailAtLink: string | null },
+  ): Promise<UserRecord>;
   listIdentityProviders(userId: string): Promise<OAuthProviderKind[]>;
-  unlinkIdentity(userId: string, provider: OAuthProviderKind): Promise<void>;
+  /** Atomically remove an identity only if the account keeps at least one sign-in
+   *  method, under a per-user lock so concurrent unlinks can't strip the last one.
+   *  removed=false means the unlink was refused because it was the last method. */
+  unlinkIdentityIfNotLast(
+    userId: string,
+    provider: OAuthProviderKind,
+  ): Promise<{ removed: boolean; remaining: number }>;
   /** Count of usable sign-in methods: 1 if a password is set, plus one per linked
-   *  identity. Used to refuse removing the last method. */
+   *  identity. */
   countAuthMethods(userId: string): Promise<number>;
 
   // --- OAuth flows (Stage 3) ---
   /** Atomically enforce the per-browser cap (evicting oldest) and insert the flow,
    *  serialising concurrent begins for the same browser via an advisory lock. */
   createOAuthFlow(flow: NewOAuthFlow, maxActive: number, now: Date): Promise<void>;
-  /** Single-use: fetch and delete the flow with this handle if present. */
-  consumeOAuthFlow(handle: string, now: Date): Promise<OAuthFlowRecord | null>;
+  /** Single-use consume, atomic and CONDITIONAL: delete-and-return the flow only
+   *  if the handle matches, it has not expired, AND browserBindingHash equals the
+   *  stored browser_binding. A wrong-browser or expired callback matches nothing
+   *  and therefore does NOT delete the legitimate flow (it can still complete
+   *  later from the correct browser). Returns null when no row was consumed. */
+  consumeOAuthFlow(
+    handle: string,
+    browserBindingHash: string,
+    now: Date,
+  ): Promise<OAuthFlowRecord | null>;
   /** Cancel every active flow for a browser (used on logout), serialised with
    *  createOAuthFlow via the same advisory lock. */
   cancelFlowsForBrowser(browserBinding: string): Promise<void>;

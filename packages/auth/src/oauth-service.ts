@@ -54,7 +54,8 @@ export type CallbackResult =
   | { kind: "linked"; userId: string }
   | { kind: "pending"; userId: string } // account exists but not yet ACTIVE
   | { kind: "completion_required"; identity: ExternalIdentity } // new identity
-  | { kind: "email_in_use" }; // provider email matches an existing account
+  | { kind: "email_in_use" } // provider email matches an existing account
+  | { kind: "identity_in_use" }; // provider identity already claimed (race)
 
 export interface CompleteSignupInput {
   identity: ExternalIdentity;
@@ -161,17 +162,23 @@ export class OAuthService {
     await this.store.deleteExpiredFlows(this.now());
 
     const returnedState = input.callbackUrl.searchParams.get("state") ?? "";
-    const flow = returnedState
-      ? await this.store.consumeOAuthFlow(returnedState, this.now())
-      : null;
-    if (!flow) throw new Error("This sign-in attempt has expired. Please try again.");
-
-    // Browser binding: the callback must come from the browser that began the flow.
-    if (
-      !input.browserSecret ||
-      !safeEqualHex(hashToken(input.browserSecret), flow.browserBinding)
-    ) {
+    // Without a browser cookie we cannot match the binding; reject WITHOUT consuming,
+    // so a cookieless/wrong-browser callback can never destroy a legitimate flow.
+    if (!returnedState || !input.browserSecret) {
       throw new Error("This sign-in attempt could not be verified. Please try again.");
+    }
+    // Atomic, conditional single-use consume: deletes+returns ONLY if the handle,
+    // expiry AND browser binding all match. A binding mismatch matches no row and
+    // leaves the legitimate flow intact for the correct browser to complete later.
+    const flow = await this.store.consumeOAuthFlow(
+      returnedState,
+      hashToken(input.browserSecret),
+      this.now(),
+    );
+    if (!flow) {
+      throw new Error(
+        "This sign-in attempt has expired or could not be verified. Please try again.",
+      );
     }
     // Independent state comparison (the provider adapter also checks via the library).
     if (returnedState !== flow.state) throw new Error("Invalid sign-in response");
@@ -190,12 +197,19 @@ export class OAuthService {
       if (!flow.userId || input.currentUserId !== flow.userId) {
         throw new Error("This link request is not valid for the current account");
       }
-      await this.store.linkIdentity({
+      const { created, ownerId } = await this.store.linkIdentity({
         userId: flow.userId,
         provider: identity.provider,
         subject: identity.subject,
         emailAtLink: identity.email,
       });
+      // If the identity already belonged to a DIFFERENT account, this is a conflict:
+      // never report a successful link, and never change the existing owner.
+      if (!created && ownerId !== flow.userId) {
+        throw new Error(
+          `That ${identity.provider} account is already linked to a different Maths AI account.`,
+        );
+      }
       return { kind: "linked", userId: flow.userId };
     }
 
@@ -241,19 +255,27 @@ export class OAuthService {
     // to sign in to that account and link from settings (ownership proof).
     if (await this.store.findUserByEmail(email)) return { kind: "email_in_use" };
 
-    const user = await this.store.createUser({
-      email,
-      passwordHash: null, // OAuth-only account; no password yet
-      ageBand: input.ageBand,
-      displayName,
-      schoolId: input.schoolId ?? null,
-    });
-    await this.store.linkIdentity({
-      userId: user.id,
-      provider: identity.provider,
-      subject: identity.subject,
-      emailAtLink: identity.email,
-    });
+    // Create the account and claim the identity atomically. If the identity was
+    // claimed (e.g. by a concurrent flow) the whole thing rolls back — no orphan
+    // user — and we surface a safe conflict rather than a bogus account.
+    let user;
+    try {
+      user = await this.store.createUserWithIdentity(
+        {
+          email,
+          passwordHash: null, // OAuth-only account; no password yet
+          ageBand: input.ageBand,
+          displayName,
+          schoolId: input.schoolId ?? null,
+        },
+        { provider: identity.provider, subject: identity.subject, emailAtLink: identity.email },
+      );
+    } catch (err) {
+      if ((err as { code?: string }).code === "identity_conflict") {
+        return { kind: "identity_in_use" };
+      }
+      throw err;
+    }
 
     if (providerVerified) {
       await this.store.markEmailVerified(user.id);
@@ -317,12 +339,14 @@ export class OAuthService {
     });
   }
 
-  /** Unlink a provider, refusing to remove the account's last sign-in method. */
+  /** Unlink a provider, refusing to remove the account's last sign-in method. The
+   *  count/check/delete is atomic under a per-user lock, so two concurrent unlinks
+   *  can never both succeed and strip the last method. */
   async unlinkProvider(userId: string, provider: OAuthProviderKind): Promise<void> {
-    if ((await this.store.countAuthMethods(userId)) <= 1) {
+    const { removed } = await this.store.unlinkIdentityIfNotLast(userId, provider);
+    if (!removed) {
       throw new Error("You can't remove your only way to sign in. Add another method first.");
     }
-    await this.store.unlinkIdentity(userId, provider);
   }
 
   /** On logout: cancel any outstanding OAuth flows for this browser (before the web

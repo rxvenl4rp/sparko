@@ -214,7 +214,7 @@ export class PostgresAuthStore implements AuthStore {
     provider: OAuthProviderKind;
     subject: string;
     emailAtLink: string | null;
-  }): Promise<{ created: boolean }> {
+  }): Promise<{ created: boolean; ownerId: string | null }> {
     // ON CONFLICT DO NOTHING makes concurrent duplicate creation converge safely.
     const r = await this.db.query(
       `INSERT INTO auth_identities (user_id, provider, subject, email_at_link)
@@ -223,7 +223,39 @@ export class PostgresAuthStore implements AuthStore {
        RETURNING id`,
       [input.userId, input.provider, input.subject, input.emailAtLink],
     );
-    return { created: r.rows.length > 0 };
+    if (r.rows.length > 0) return { created: true, ownerId: input.userId };
+    // Already existed — report who owns it so the caller can detect a conflict.
+    const owner = await this.db.query(
+      `SELECT user_id FROM auth_identities WHERE provider = $1::oauth_provider AND subject = $2`,
+      [input.provider, input.subject],
+    );
+    return { created: false, ownerId: (owner.rows[0]?.user_id as string | undefined) ?? null };
+  }
+
+  async createUserWithIdentity(
+    user: NewUser,
+    identity: { provider: OAuthProviderKind; subject: string; emailAtLink: string | null },
+  ): Promise<UserRecord> {
+    return this.db.transaction(async (tx) => {
+      const inserted = await tx.query(
+        `INSERT INTO users (email, password_hash, age_band, display_name, school_id)
+         VALUES ($1,$2,$3::age_band,$4,$5) RETURNING ${USER_COLS}`,
+        [user.email, user.passwordHash, user.ageBand, user.displayName, user.schoolId],
+      );
+      const created = toUser(inserted.rows[0]!);
+      const link = await tx.query(
+        `INSERT INTO auth_identities (user_id, provider, subject, email_at_link)
+         VALUES ($1,$2::oauth_provider,$3,$4)
+         ON CONFLICT (provider, subject) DO NOTHING
+         RETURNING id`,
+        [created.id, identity.provider, identity.subject, identity.emailAtLink],
+      );
+      if (link.rows.length === 0) {
+        // Identity was claimed (possibly concurrently) — roll back the new user.
+        throw Object.assign(new Error("identity_conflict"), { code: "identity_conflict" });
+      }
+      return created;
+    });
   }
 
   async listIdentityProviders(userId: string): Promise<OAuthProviderKind[]> {
@@ -234,11 +266,27 @@ export class PostgresAuthStore implements AuthStore {
     return r.rows.map((row) => row.provider as OAuthProviderKind);
   }
 
-  async unlinkIdentity(userId: string, provider: OAuthProviderKind): Promise<void> {
-    await this.db.query(
-      `DELETE FROM auth_identities WHERE user_id = $1 AND provider = $2::oauth_provider`,
-      [userId, provider],
-    );
+  async unlinkIdentityIfNotLast(
+    userId: string,
+    provider: OAuthProviderKind,
+  ): Promise<{ removed: boolean; remaining: number }> {
+    return this.db.transaction(async (tx) => {
+      // Serialise concurrent unlinks for this user so two can't both pass the check.
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [userId]);
+      const countRow = await tx.query(
+        `SELECT (CASE WHEN password_hash IS NOT NULL THEN 1 ELSE 0 END)
+              + (SELECT count(*) FROM auth_identities WHERE user_id = $1) AS n
+         FROM users WHERE id = $1`,
+        [userId],
+      );
+      const before = countRow.rows[0] ? Number(countRow.rows[0].n) : 0;
+      if (before <= 1) return { removed: false, remaining: before };
+      await tx.query(
+        `DELETE FROM auth_identities WHERE user_id = $1 AND provider = $2::oauth_provider`,
+        [userId, provider],
+      );
+      return { removed: true, remaining: before - 1 };
+    });
   }
 
   async countAuthMethods(userId: string): Promise<number> {
@@ -286,18 +334,25 @@ export class PostgresAuthStore implements AuthStore {
     });
   }
 
-  async consumeOAuthFlow(handle: string, now: Date): Promise<OAuthFlowRecord | null> {
-    // Single-use: delete-and-return. An expired row is deleted but not returned.
+  async consumeOAuthFlow(
+    handle: string,
+    browserBindingHash: string,
+    now: Date,
+  ): Promise<OAuthFlowRecord | null> {
+    // Conditional single-use delete: the row is removed and returned ONLY when the
+    // handle matches, it has not expired, and the browser binding matches. A
+    // wrong-browser or expired callback matches no row, so the legitimate flow is
+    // left intact and can still be completed from the correct browser afterwards.
     const r = await this.db.query(
-      `DELETE FROM auth_oauth_flows WHERE handle = $1
+      `DELETE FROM auth_oauth_flows
+       WHERE handle = $1 AND browser_binding = $2 AND expires_at > $3
        RETURNING id, handle, browser_binding, user_id, purpose, provider, state, nonce,
                  code_verifier, return_to, expires_at`,
-      [handle],
+      [handle, browserBindingHash, now.toISOString()],
     );
     const row = r.rows[0];
     if (!row) return null;
     const expiresAt = new Date(row.expires_at as string);
-    if (expiresAt.getTime() <= now.getTime()) return null; // expired → treat as absent
     return {
       id: row.id as string,
       handle: row.handle as string,
