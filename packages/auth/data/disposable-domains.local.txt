@@ -1,0 +1,3 @@
+# Local additions merged with the vendored CC0 list (one domain per line).
+# Keep entries that upstream lacks. Reviewed with the monthly update.
+openmail.pro

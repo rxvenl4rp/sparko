@@ -1,10 +1,23 @@
 // AuthStore backed by Postgres, run on the mathsai_auth connection. Works with
 // anything exposing query(sql, params) -> { rows }, which both node-postgres and
 // PGlite satisfy, so the same code is exercised by tests and production.
-import type { AuthStore, NewUser, SessionRecord, TokenKind, UserRecord } from "./ports.js";
+import type {
+  AuthStore,
+  NewOAuthFlow,
+  NewUser,
+  OAuthFlowRecord,
+  OAuthProviderKind,
+  SessionRecord,
+  TokenKind,
+  UserRecord,
+} from "./ports.js";
 
 export interface SqlClient {
   query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+  /** Run fn inside a single transaction (as the mathsai_auth role). Used for the
+   *  atomic flow cap/evict/insert and for logout cancellation, which take a
+   *  transaction-scoped advisory lock. */
+  transaction<T>(fn: (tx: SqlClient) => Promise<T>): Promise<T>;
 }
 
 function toUser(row: Record<string, unknown>): UserRecord {
@@ -176,5 +189,142 @@ export class PostgresAuthStore implements AuthStore {
   async schoolExists(schoolId: string): Promise<boolean> {
     const r = await this.db.query(`SELECT 1 FROM schools WHERE id = $1`, [schoolId]);
     return r.rows.length > 0;
+  }
+
+  // --- OAuth identities ---
+
+  async findUserByIdentity(
+    provider: OAuthProviderKind,
+    subject: string,
+  ): Promise<UserRecord | null> {
+    const cols = USER_COLS.split(", ")
+      .map((c) => `u.${c}`)
+      .join(", ");
+    const r = await this.db.query(
+      `SELECT ${cols} FROM users u
+       JOIN auth_identities i ON i.user_id = u.id
+       WHERE i.provider = $1::oauth_provider AND i.subject = $2`,
+      [provider, subject],
+    );
+    return r.rows[0] ? toUser(r.rows[0]) : null;
+  }
+
+  async linkIdentity(input: {
+    userId: string;
+    provider: OAuthProviderKind;
+    subject: string;
+    emailAtLink: string | null;
+  }): Promise<{ created: boolean }> {
+    // ON CONFLICT DO NOTHING makes concurrent duplicate creation converge safely.
+    const r = await this.db.query(
+      `INSERT INTO auth_identities (user_id, provider, subject, email_at_link)
+       VALUES ($1,$2::oauth_provider,$3,$4)
+       ON CONFLICT (provider, subject) DO NOTHING
+       RETURNING id`,
+      [input.userId, input.provider, input.subject, input.emailAtLink],
+    );
+    return { created: r.rows.length > 0 };
+  }
+
+  async listIdentityProviders(userId: string): Promise<OAuthProviderKind[]> {
+    const r = await this.db.query(
+      `SELECT provider FROM auth_identities WHERE user_id = $1 ORDER BY provider`,
+      [userId],
+    );
+    return r.rows.map((row) => row.provider as OAuthProviderKind);
+  }
+
+  async unlinkIdentity(userId: string, provider: OAuthProviderKind): Promise<void> {
+    await this.db.query(
+      `DELETE FROM auth_identities WHERE user_id = $1 AND provider = $2::oauth_provider`,
+      [userId, provider],
+    );
+  }
+
+  async countAuthMethods(userId: string): Promise<number> {
+    const r = await this.db.query(
+      `SELECT (CASE WHEN password_hash IS NOT NULL THEN 1 ELSE 0 END)
+            + (SELECT count(*) FROM auth_identities WHERE user_id = $1) AS n
+       FROM users WHERE id = $1`,
+      [userId],
+    );
+    return r.rows[0] ? Number(r.rows[0].n) : 0;
+  }
+
+  // --- OAuth flows ---
+
+  async createOAuthFlow(flow: NewOAuthFlow, maxActive: number, now: Date): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      // Serialise concurrent begins / logout for the same browser.
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [flow.browserBinding]);
+      // Evict oldest active flows so that, after inserting one, at most maxActive remain.
+      await tx.query(
+        `DELETE FROM auth_oauth_flows WHERE id IN (
+           SELECT id FROM auth_oauth_flows
+           WHERE browser_binding = $1 AND expires_at > $2
+           ORDER BY created_at DESC OFFSET $3
+         )`,
+        [flow.browserBinding, now.toISOString(), Math.max(0, maxActive - 1)],
+      );
+      await tx.query(
+        `INSERT INTO auth_oauth_flows
+           (handle, browser_binding, user_id, purpose, provider, state, nonce, code_verifier, return_to, expires_at)
+         VALUES ($1,$2,$3,$4::oauth_flow_purpose,$5::oauth_provider,$6,$7,$8,$9,$10)`,
+        [
+          flow.handle,
+          flow.browserBinding,
+          flow.userId,
+          flow.purpose,
+          flow.provider,
+          flow.state,
+          flow.nonce,
+          flow.codeVerifier,
+          flow.returnTo,
+          flow.expiresAt.toISOString(),
+        ],
+      );
+    });
+  }
+
+  async consumeOAuthFlow(handle: string, now: Date): Promise<OAuthFlowRecord | null> {
+    // Single-use: delete-and-return. An expired row is deleted but not returned.
+    const r = await this.db.query(
+      `DELETE FROM auth_oauth_flows WHERE handle = $1
+       RETURNING id, handle, browser_binding, user_id, purpose, provider, state, nonce,
+                 code_verifier, return_to, expires_at`,
+      [handle],
+    );
+    const row = r.rows[0];
+    if (!row) return null;
+    const expiresAt = new Date(row.expires_at as string);
+    if (expiresAt.getTime() <= now.getTime()) return null; // expired → treat as absent
+    return {
+      id: row.id as string,
+      handle: row.handle as string,
+      browserBinding: row.browser_binding as string,
+      userId: (row.user_id as string | null) ?? null,
+      purpose: row.purpose as OAuthFlowRecord["purpose"],
+      provider: row.provider as OAuthProviderKind,
+      state: row.state as string,
+      nonce: (row.nonce as string | null) ?? null,
+      codeVerifier: row.code_verifier as string,
+      returnTo: (row.return_to as string | null) ?? null,
+      expiresAt,
+    };
+  }
+
+  async cancelFlowsForBrowser(browserBinding: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [browserBinding]);
+      await tx.query(`DELETE FROM auth_oauth_flows WHERE browser_binding = $1`, [browserBinding]);
+    });
+  }
+
+  async deleteExpiredFlows(now: Date): Promise<number> {
+    const r = await this.db.query(
+      `DELETE FROM auth_oauth_flows WHERE expires_at <= $1 RETURNING id`,
+      [now.toISOString()],
+    );
+    return r.rows.length;
   }
 }

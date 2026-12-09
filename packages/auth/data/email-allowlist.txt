@@ -1,0 +1,13 @@
+# Major providers that must never be treated as disposable (safety net).
+# A domain appearing on BOTH this list and the blocklist is a CONFLICT the
+# update script reports; it is resolved by hand, never silently at runtime.
+gmail.com
+googlemail.com
+outlook.com
+hotmail.com
+live.com
+icloud.com
+me.com
+yahoo.com
+proton.me
+protonmail.com

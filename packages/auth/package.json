@@ -7,7 +7,8 @@
   "main": "src/index.ts",
   "types": "src/index.ts",
   "dependencies": {
-    "@maths-ai/db": "*"
+    "@maths-ai/db": "*",
+    "oauth4webapi": "3.8.9"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3"

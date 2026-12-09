@@ -20,3 +20,22 @@ export function sessionCookieOptions(opts: { production: boolean; ttlMs: number 
     maxAge: Math.floor(opts.ttlMs / 1000),
   };
 }
+
+/** The per-browser OAuth binding cookie. One per browser (not per flow), set once
+ *  via get-or-create and never overwritten; it ties an OAuth callback back to the
+ *  browser that began the flow. Scoped to the OAuth paths and short-lived so it
+ *  self-expires even if a flow is abandoned. */
+export const OAUTH_BROWSER_COOKIE_NAME = "mathsai_oauth_browser";
+
+export function oauthBrowserCookieOptions(opts: {
+  production: boolean;
+  ttlMs: number;
+}): CookieOptions & { path: "/auth/oauth" } {
+  return {
+    httpOnly: true,
+    secure: opts.production,
+    sameSite: "lax",
+    path: "/auth/oauth",
+    maxAge: Math.floor(opts.ttlMs / 1000),
+  };
+}

@@ -33,7 +33,9 @@ const BLOCKED_PATHS = [
   /(^|\/)credentials[^/]*\.json$/i,
   /(^|\/)service-account[^/]*\.json$/i,
   /\.(sqlite|db|dump)$/i,
-  /(^|\/)(data|exports|uploads|backups)\//,
+  // Root-anchored runtime data/export dirs (matches the .gitignore intent). This
+  // does NOT block vendored package data such as packages/auth/data/.
+  /^(data|exports|uploads|backups)\//,
 ];
 
 // Content patterns for common secrets.

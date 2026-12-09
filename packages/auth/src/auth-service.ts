@@ -1,5 +1,6 @@
 import type { AgeBand } from "@maths-ai/db";
 import { scryptHasher, type PasswordHasher } from "./password.js";
+import { disposableEmailChecker, type DisposableEmailChecker } from "./disposable-email.js";
 import { generateToken, hashToken } from "./tokens.js";
 import type { AuthStore, EmailSender, SessionRecord, TokenKind, UserRecord } from "./ports.js";
 
@@ -46,6 +47,7 @@ export class AuthService {
     private readonly now: () => Date = () => new Date(),
     private readonly config: AuthConfig = defaultAuthConfig,
     private readonly hasher: PasswordHasher = scryptHasher,
+    private readonly disposable: DisposableEmailChecker = disposableEmailChecker(),
   ) {}
 
   private normaliseEmail(email: string): string {
@@ -55,10 +57,23 @@ export class AuthService {
     return email.trim().toLowerCase();
   }
 
+  /** Reject disposable/temporary email addresses. Called at REGISTRATION and email
+   *  change only — never at login — so a domain later added to the blocklist can
+   *  never lock an existing account out. Public so the OAuth completion flow can
+   *  apply the same check to a provider-supplied or replacement email. */
+  assertNotDisposable(email: string): void {
+    if (this.disposable.isDisposableEmail(email)) {
+      throw new Error(
+        "That looks like a temporary email address. Please use a permanent personal or school email.",
+      );
+    }
+  }
+
   /** Register a new account. The account starts PENDING and cannot sign in until
    *  its email is verified (and, for under-13s, a parent has given consent). */
   async register(input: RegisterInput): Promise<{ userId: string }> {
     const email = this.normaliseEmail(input.email);
+    this.assertNotDisposable(email);
     const displayName = input.displayName?.trim();
     if (!displayName || displayName.length > 80) throw new Error("Enter a display name");
 
@@ -164,6 +179,19 @@ export class AuthService {
       if (!(await this.store.parentalConsentExists(userId))) return;
     }
     if (user.status !== "ACTIVE") await this.store.setStatus(userId, "ACTIVE");
+  }
+
+  /** Public re-use of the activation gate for the OAuth completion flow. OAuth
+   *  accounts go through exactly the same lifecycle — email verification and (for
+   *  under-13s) parental consent — and are never activated by any other path. */
+  activateIfEligible(userId: string): Promise<void> {
+    return this.maybeActivate(userId);
+  }
+
+  /** Public re-use of session issuance for the OAuth flow, so there is one session
+   *  design across password and OAuth sign-in. */
+  issueSessionForUser(userId: string): Promise<SessionIssued> {
+    return this.issueSession(userId);
   }
 
   /** Sign in. Succeeds only for an ACTIVE, email-verified account with a correct

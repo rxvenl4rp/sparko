@@ -26,10 +26,40 @@ export interface SessionRecord {
 
 export interface NewUser {
   email: string;
-  passwordHash: string;
+  passwordHash: string | null; // null for OAuth-only accounts (no password set yet)
   ageBand: AgeBand;
   displayName: string;
   schoolId: string | null;
+}
+
+export type OAuthProviderKind = "google" | "discord";
+
+/** The identity a provider asserts after a completed OAuth flow. */
+export interface ExternalIdentity {
+  provider: OAuthProviderKind;
+  subject: string; // stable provider id (Google sub, Discord user id) — the match key
+  email: string | null;
+  emailVerified: boolean;
+  displayName: string | null;
+}
+
+export type OAuthFlowPurpose = "login" | "link";
+
+export interface NewOAuthFlow {
+  handle: string;
+  browserBinding: string; // SHA-256 hash of the browser cookie secret
+  userId: string | null; // set for 'link' flows
+  purpose: OAuthFlowPurpose;
+  provider: OAuthProviderKind;
+  state: string;
+  nonce: string | null;
+  codeVerifier: string;
+  returnTo: string | null;
+  expiresAt: Date;
+}
+
+export interface OAuthFlowRecord extends NewOAuthFlow {
+  id: string;
 }
 
 export interface AuthStore {
@@ -64,6 +94,34 @@ export interface AuthStore {
   recordParentalConsent(input: { userId: string; method: string }): Promise<void>;
   parentalConsentExists(userId: string): Promise<boolean>;
   schoolExists(schoolId: string): Promise<boolean>;
+
+  // --- OAuth identities (Stage 3) ---
+  findUserByIdentity(provider: OAuthProviderKind, subject: string): Promise<UserRecord | null>;
+  /** Link an identity to a user. Returns created=false if (provider,subject) already
+   *  existed (safe under concurrent duplicate creation via a unique constraint). */
+  linkIdentity(input: {
+    userId: string;
+    provider: OAuthProviderKind;
+    subject: string;
+    emailAtLink: string | null;
+  }): Promise<{ created: boolean }>;
+  listIdentityProviders(userId: string): Promise<OAuthProviderKind[]>;
+  unlinkIdentity(userId: string, provider: OAuthProviderKind): Promise<void>;
+  /** Count of usable sign-in methods: 1 if a password is set, plus one per linked
+   *  identity. Used to refuse removing the last method. */
+  countAuthMethods(userId: string): Promise<number>;
+
+  // --- OAuth flows (Stage 3) ---
+  /** Atomically enforce the per-browser cap (evicting oldest) and insert the flow,
+   *  serialising concurrent begins for the same browser via an advisory lock. */
+  createOAuthFlow(flow: NewOAuthFlow, maxActive: number, now: Date): Promise<void>;
+  /** Single-use: fetch and delete the flow with this handle if present. */
+  consumeOAuthFlow(handle: string, now: Date): Promise<OAuthFlowRecord | null>;
+  /** Cancel every active flow for a browser (used on logout), serialised with
+   *  createOAuthFlow via the same advisory lock. */
+  cancelFlowsForBrowser(browserBinding: string): Promise<void>;
+  /** Remove expired flow rows (hourly sweep + opportunistic). */
+  deleteExpiredFlows(now: Date): Promise<number>;
 }
 
 /** Outbound email. The real sender is wired in a later stage; for now a dev

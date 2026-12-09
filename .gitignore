@@ -17,8 +17,10 @@ secrets/
 credentials*.json
 service-account*.json
 
-# Student and personal data must never enter the repository
-data/
+# Student and personal data must never enter the repository.
+# Root-anchored so it blocks runtime data dumps, not vendored package data
+# such as packages/auth/data/ (the disposable-domain blocklist).
+/data/
 exports/
 uploads/
 backups/

@@ -5,3 +5,6 @@ export * from "./auth-service.js";
 export * from "./postgres-store.js";
 export * from "./email.js";
 export * from "./session-cookie.js";
+export * from "./disposable-email.js";
+export * from "./oauth-providers.js";
+export * from "./oauth-service.js";
