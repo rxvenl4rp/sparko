@@ -5,5 +5,15 @@
   "type": "module",
   "description": "Database schema, migrations and data access.",
   "main": "src/index.ts",
-  "types": "src/index.ts"
+  "types": "src/index.ts",
+  "scripts": {
+    "migrate": "node --experimental-strip-types src/migrate.ts"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/pg": "^8.23.1"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
 }

@@ -26,16 +26,16 @@ Maths AI is **assignment-based**. The core loop:
 
 ## Packages
 
-| Path                  | Purpose                                                                                        | Stage |
-| --------------------- | ---------------------------------------------------------------------------------------------- | ----- |
-| `apps/web`            | Next.js site: dashboard, registration, login, school selection, profiles, assignments, results | 4, 7  |
-| `apps/worker`         | BullMQ workers for assignment and question jobs                                                | 5     |
-| `packages/db`         | PostgreSQL schema (Prisma), migrations, data access                                            | 1     |
-| `packages/engine`     | Provider interface, adapters, age-band gate, answer checking                                   | 6     |
-| `packages/connectors` | Connector interface, registry, dev manual connector, disabled Sparx stub                       | 8     |
-| `packages/ui`         | Dark design tokens and components, from the legacy extension                                   | 0, 4  |
-| `packages/shared`     | Shared types and feature flags                                                                 | 0+    |
-| `legacy/extension`    | Original Chrome extension, frozen                                                              | 0     |
+| Path                  | Purpose                                                                                                   | Stage |
+| --------------------- | --------------------------------------------------------------------------------------------------------- | ----- |
+| `apps/web`            | Next.js site: dashboard, registration, login, school selection, profiles, assignments, results            | 4, 7  |
+| `apps/worker`         | BullMQ workers for assignment and question jobs                                                           | 5     |
+| `packages/db`         | PostgreSQL schema and migrations (hand-written SQL, the source of truth), data access, row-level security | 1     |
+| `packages/engine`     | Provider interface, adapters, age-band gate, answer checking                                              | 6     |
+| `packages/connectors` | Connector interface, registry, dev manual connector, disabled Sparx stub                                  | 8     |
+| `packages/ui`         | Dark design tokens and components, from the legacy extension                                              | 0, 4  |
+| `packages/shared`     | Shared types and feature flags                                                                            | 0+    |
+| `legacy/extension`    | Original Chrome extension, frozen                                                                         | 0     |
 
 ## Connectors
 
@@ -54,6 +54,11 @@ a platform means adding one connector.
 
 ## Tech choices
 
-TypeScript throughout · Next.js · PostgreSQL + Prisma · Auth.js (Maths AI accounts
+TypeScript throughout · Next.js · PostgreSQL with hand-written SQL migrations as
+the source of truth (see `database.md`) and row-level security for isolation ·
+Auth.js (Maths AI accounts
 
 - Microsoft Entra ID) · BullMQ on Redis · Vitest · SymPy (or similar) for answer checks.
+
+A typed query client may be layered on the same database in a later stage; the
+SQL migrations remain the source of truth either way.
