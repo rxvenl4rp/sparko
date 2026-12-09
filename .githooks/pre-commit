@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs before every commit. Blocks secrets and any change to the legacy extension.
+node scripts/check-secrets.mjs || exit 1
+node scripts/verify-legacy.mjs || exit 1

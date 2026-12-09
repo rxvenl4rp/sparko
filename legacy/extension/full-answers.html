@@ -1,0 +1,52 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Full Answers - Maths AI</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body class="full-answers-page">
+  <main class="full-answers-panel">
+
+    <header class="full-answers-header">
+      <div>
+        <h1>Full Answers</h1>
+        <p class="full-answers-subtitle">
+          Your most recent complete Gemini response
+        </p>
+      </div>
+    </header>
+
+    <section class="full-answers-card">
+      <div id="answerMeta" class="full-answers-meta">
+        Loading answer...
+      </div>
+
+      <pre id="answerText" class="full-answers-text"></pre>
+
+      <p id="emptyMessage" class="full-answers-empty" hidden>
+        No answer has been saved yet. Solve a question first and your
+        complete response will appear here.
+      </p>
+
+      <div class="full-answers-actions">
+        <button id="copyAnswer" class="full-answers-button" hidden>
+          Copy full answer
+        </button>
+
+        <button id="refreshAnswer" class="full-answers-button">
+          Refresh
+        </button>
+      </div>
+
+      <div id="copyMessage" class="full-answers-message"></div>
+    </section>
+
+  </main>
+
+  <script src="full-answers.js"></script>
+</body>
+</html>

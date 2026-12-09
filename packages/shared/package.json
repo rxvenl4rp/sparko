@@ -1,0 +1,9 @@
+{
+  "name": "@maths-ai/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared types and configuration used by every app and package.",
+  "main": "src/index.ts",
+  "types": "src/index.ts"
+}

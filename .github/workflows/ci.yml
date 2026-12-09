@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Legacy extension unchanged
+        run: npm run check:legacy
+      - name: No secrets in repository
+        run: npm run check:secrets
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test

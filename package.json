@@ -1,0 +1,32 @@
+{
+  "name": "maths-ai",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Maths AI platform: assignment-based maths processing with authorised learning-platform connectors.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check:secrets": "node scripts/check-secrets.mjs --all",
+    "check:legacy": "node scripts/verify-legacy.mjs",
+    "check": "npm run check:legacy && npm run check:secrets && npm run format:check && npm run typecheck && npm run test",
+    "services:up": "docker compose up -d",
+    "services:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "prettier": "^3.4.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

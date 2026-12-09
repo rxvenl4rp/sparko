@@ -1,0 +1,45 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maths AI</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="popup">
+  <main class="panel">
+    <header class="brand">
+      <div class="brand-icon">∑</div>
+      <div>
+        <h1>Maths AI</h1>
+        <p>Instant maths answers</p>
+      </div>
+      <span class="status-dot" title="Ready"></span>
+    </header>
+
+    <section class="intro">
+      <div class="eyebrow">SCREEN CAPTURE</div>
+      <h2>Ready to solve?</h2>
+      <p>Capture the visible page and let Gemini find the maths question.</p>
+    </section>
+
+    <button id="solve" class="primary">
+      <span>✦</span> Solve question
+    </button>
+
+    <p id="message" class="message" aria-live="polite"></p>
+
+    <footer>
+      <span>Powered by Gemini</span>
+      <div class="footer-actions">
+        <button id="fullAnswers" class="text-button">Full Answers</button>
+        <button id="bookworks" class="text-button">Bookworks</button>
+        <button id="settings" class="text-button">API settings</button>
+      </div>
+    </footer>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

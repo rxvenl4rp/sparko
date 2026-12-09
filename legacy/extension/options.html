@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maths AI settings</title><link rel="stylesheet" href="styles.css"></head>
+<body class="options">
+  <h1>API settings</h1>
+  <p class="sub">Add your own Gemini API key. It is saved in this browser's extension storage and is not included in the extension files.</p>
+  <label class="field-label" for="apiKey">Gemini API key</label>
+  <input class="field" id="apiKey" type="password" autocomplete="off" placeholder="Paste your regenerated API key">
+  <p class="help">For a personal test build, restrict the key to the Gemini API and monitor its usage. A key stored in a browser extension can still be extracted by someone with access to that browser. For a public release, use a backend proxy instead.</p>
+  <label class="field-label" for="model">Gemini model ID</label>
+  <input class="field" id="model" class="field" value="gemini-2.5-flash" spellcheck="false">
+  <p class="help">Default: gemini-2.5-flash. Change this only to a model ID enabled for your Gemini API project.</p>
+  <button class="save" id="save">Save settings</button><span id="saved" role="status"></span>
+  <script src="options.js"></script>
+</body></html>

@@ -1,0 +1,134 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bookworks - Maths AI</title>
+  <link rel="stylesheet" href="styles.css">
+
+  <style>
+    body.bookworks-page {
+      min-height: 100vh;
+      padding: 30px 20px;
+    }
+
+    .bookworks-wrap {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    .bookworks-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .bookworks-top h1 {
+      margin: 0 0 5px;
+      font-size: 22px;
+    }
+
+    .bookworks-top p {
+      margin: 0;
+      color: #8d95a6;
+      font-size: 12px;
+    }
+
+    .refresh-button {
+      border: 1px solid #303848;
+      background: #141923;
+      color: #dce1eb;
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .bookwork-card {
+      background: linear-gradient(145deg, #191e29, #12151d);
+      border: 1px solid #272d3a;
+      border-radius: 15px;
+      margin: 12px 0;
+      overflow: hidden;
+    }
+
+    .bookwork-heading {
+      padding: 15px 17px;
+      border-bottom: 1px solid #272d3a;
+      font-size: 14px;
+      font-weight: 750;
+    }
+
+    .answer-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      padding: 13px 17px;
+      border-bottom: 1px solid #202531;
+    }
+
+    .answer-row:last-child {
+      border-bottom: 0;
+    }
+
+    .question-name {
+      color: #aeb7ca;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .question-answer {
+      color: #f5f6fa;
+      font-size: 15px;
+      font-weight: 750;
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+
+    .empty-state {
+      padding: 24px 18px;
+      border: 1px dashed #303848;
+      border-radius: 14px;
+      color: #9ba4b5;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .bookworks-note {
+      margin: 14px 2px;
+      color: #70798b;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+
+<body class="bookworks-page">
+  <main class="bookworks-wrap">
+    <header class="bookworks-top">
+      <div>
+        <h1>Bookwork Keeping</h1>
+        <p>Your saved, correctly submitted Sparx answers</p>
+      </div>
+
+      <button class="refresh-button" id="refresh">
+        Refresh
+      </button>
+    </header>
+
+    <div id="bookwork-list"></div>
+
+    <p class="bookworks-note">
+      Answers are saved when Sparx confirms "Correct!".
+      Use them as a reference when completing checks.
+      Maths AI does not select or submit answers.
+    </p>
+  </main>
+
+  <script src="bookworks.js"></script>
+</body>
+</html>

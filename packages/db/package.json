@@ -1,0 +1,9 @@
+{
+  "name": "@maths-ai/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Database schema, migrations and data access.",
+  "main": "src/index.ts",
+  "types": "src/index.ts"
+}

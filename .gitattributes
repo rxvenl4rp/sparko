@@ -1,0 +1,4 @@
+* text=auto eol=lf
+# Keep the legacy extension byte-for-byte identical (no line-ending conversion).
+# Must come after the rule above: later lines take precedence.
+legacy/** -text
