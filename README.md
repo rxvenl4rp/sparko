@@ -31,11 +31,16 @@ scripts/            Secret scanner and legacy-integrity check
 Requires Node 22+ and Docker.
 
 ```sh
-npm install                  # also enables the pre-commit hook
+npm ci                       # installs from the lockfile; also enables the pre-commit hook
 cp .env.example .env         # fill in local values; .env is never committed
 npm run services:up          # Postgres + Redis on localhost
 npm run check                # legacy check, secret scan, format, types, tests
 ```
+
+Use `npm ci` (not `npm install`). A bug in npm 10.9 crashes a fresh `npm install`
+while resolving Vitest 4's optional peer dependencies; `npm ci` installs from the
+committed lockfile and is unaffected. If you ever need to regenerate the lockfile,
+run `npm install --legacy-peer-deps`.
 
 ## Rules
 
