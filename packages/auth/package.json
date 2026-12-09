@@ -1,0 +1,15 @@
+{
+  "name": "@maths-ai/auth",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Authentication: registration, login, sessions, email verification, recovery.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@maths-ai/db": "*"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
+  }
+}
